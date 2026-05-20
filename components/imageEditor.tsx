@@ -62,6 +62,17 @@ const ImageEditor = () => {
     maxSize: 10 * 1024 * 1024, // 10MB
   });
 
+  // convert image into base64
+
+  const convertImageToBase64 = (image: File) => {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = (error) => reject(error);
+      reader.readAsDataURL(image);
+    });
+  };
+
   // handle generate image
   const handleGenerateImage = async () => {
     if (
@@ -83,9 +94,24 @@ const ImageEditor = () => {
       let requestedBody: any = { prompt: prompt.trim() };
       let endPont = "/api/edit-image";
       if (activeTab === "edit") {
+        const base64Image = await Promise.all(
+          selectedImages.map((file) => convertImageToBase64(file)),
+        );
+        requestedBody.image = base64Image;
+        toast.info("Processing image...");
       } else {
         endPont = "/api/generate-image";
+        toast.info("Generating image...");
       }
+      const progressInterval = setInterval(() => {
+        setProgress((prevProgress) => {
+          if (prevProgress >= 90) {
+            clearInterval(progressInterval);
+            return 90;
+          }
+          return prevProgress + 10;
+        });
+      }, 1000);
       const response = await fetch(endPont, {
         method: "POST",
         headers: {
@@ -113,10 +139,32 @@ const ImageEditor = () => {
       toast.error(`Error: ${error.message || `Failed to ${activeTab} image`}`);
     } finally {
       setIsProcessing(false);
-      // setTimeout(() => setProgress(0), 2000);
+      setTimeout(() => setProgress(0), 2000);
     }
   };
 
+  // download image
+  const handleDownload = async (url: string, filename: string) => {
+    try {
+      const response = await fetch(url);
+      const blob = await response.blob();
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      URL.revokeObjectURL(link.href);
+      toast.success("Image downloaded successfully!");
+    } catch (error) {
+      console.error("Error downloading image:", error);
+      toast.error("Error downloading image");
+    }
+  };
+
+  const copyToClipboard = (url: string) => {
+    navigator.clipboard.writeText(url);
+    toast.success("Image URL copied to clipboard!");
+  };
   return (
     <div className="max-w-6xl mx-auto space-y-6">
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -163,13 +211,13 @@ const ImageEditor = () => {
                         className={`grid gap-3 ${imagePreviews.length === 1 ? "grid-cols-1" : imagePreviews.length === 2 ? "grid-cols-2" : "grid-cols-2 md:grid-cols-3"} `}
                       >
                         {imagePreviews.map((preview, index) => (
-                          <div key={index} className="relative">
+                          <div key={index} className="relative h-96">
                             <Image
                               src={preview}
                               alt={`Image ${index}`}
                               width={150}
                               height={150}
-                              className="w-full h-32 object-cover border rounded-lg"
+                              className="w-full h-96 object-cover border rounded-lg"
                             />
                             <div className="absolute top-1 right-1 bg-black/70 text-white px-1.5 py-0.5 rounded">
                               {index + 1}
@@ -391,12 +439,12 @@ const ImageEditor = () => {
                       <Button
                         size="sm"
                         variant="outline"
-                        // onClick={() =>
-                        //   handleDownload(
-                        //     result.url,
-                        //     `edited-image-${index + 1}.png`,
-                        //   )
-                        // }
+                        onClick={() =>
+                          handleDownload(
+                            result.url,
+                            `${activeTab === "edit" ? `edited-image-${index + 1}.png` : `generated-image-${index + 1}.png`}`,
+                          )
+                        }
                         className="flex-1"
                       >
                         <Download className="w-3 h-3 mr-1" />
@@ -405,7 +453,7 @@ const ImageEditor = () => {
                       <Button
                         size="sm"
                         variant="outline"
-                        // onClick={() => copyToClipboard(result.url)}
+                        onClick={() => copyToClipboard(result.url)}
                         className="flex-1"
                       >
                         <Copy className="w-3 h-3 mr-1" />
