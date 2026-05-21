@@ -48,7 +48,7 @@ const ImageEditor = () => {
       });
     });
     Promise.all(imagePreviews).then((previews) => {
-      setImagePreviews(previews);
+      setImagePreviews((prev) => [...prev, ...previews]);
     });
   }, []);
 
